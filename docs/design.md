@@ -46,13 +46,13 @@ It does not think. It finds, filters and formats data; the connected AI does the
                      GitHubSource (REST API) — used by both
           local: `npx bragbook-mcp`          remote: Cloudflare Worker
           transport: stdio                   transport: Streamable HTTP
-          (optional FsSource via --dir for people who already have a clone)
 ```
 
 - **Language**: TypeScript. Node ≥ 20 for local; Cloudflare Workers for remote. Use the official MCP TypeScript SDK for both transports.
 - **Source interface**: `list(prefix) → paths`, `read(path) → text`. Everything else is in core and is tested once.
 - **Reads**: GitHub REST API. Git Trees API lists `data/`; file contents are fetched per call and cached briefly (~60 s, in memory locally / Cache API on the Worker) so the record stays fresh.
-- **Token**: a fine-grained token with read-only *Contents* on the one repository. Locally it comes from `GITHUB_TOKEN`, or from `gh auth token` if the GitHub CLI is logged in; on the Worker it is a secret.
+- **Local auth**: no token to copy — see §7.1. The remote Worker uses a fine-grained token stored as a secret (v1).
+- **No local clone of the data repository** is supported or recommended: a clone has to be kept in sync, can conflict with edits made elsewhere (web sessions, a mentor), and adds nothing over reading GitHub directly. The README explains this.
 - **Distribution**: published to npm as `bragbook-mcp` so `npx -y bragbook-mcp` works with no install step.
 
 ## 5. Access levels and privacy
@@ -88,21 +88,30 @@ Data comes from front matter (`company`, `title`, `start`, `end`, `role`, `tech`
 
 ## 7. Running it
 
-**Local** (Claude Desktop, Claude Code, Cursor, Codex …), no clone needed:
+### 7.1 Local, via npx — guided setup, no token to copy
 
-```json
-{
-  "mcpServers": {
-    "bragbook": {
-      "command": "npx",
-      "args": ["-y", "bragbook-mcp", "--repo", "<owner>/<repo>", "--level", "full"],
-      "env": { "GITHUB_TOKEN": "<fine-grained read-only token>" }
-    }
-  }
-}
+```bash
+npx bragbook-mcp setup
 ```
 
-People who already keep a clone can use `--dir /path/to/library` instead of `--repo`.
+1. **Sign in with GitHub** using the OAuth *device flow*: the command shows a short code and opens `github.com/login/device`; the user approves in the browser. The client ID of the **bragbook-mcp GitHub App** is public and built into the package (device flow needs no client secret).
+2. **Pick the repository.** The GitHub App only has read-only *Contents* + *Metadata* permission, and only on repositories where the user installed it. If none is available yet, setup opens the app's install page (`github.com/apps/<app>/installations/new`) so the user selects their library repository, then checks again. Repositories that look like a bragbook library (contain `.bragbook/config.md`) are listed first.
+3. **Choose the access level** (`full` for your own assistants, `public` for anything else).
+4. **Save** `{repo, level, token, refresh_token}` to `~/.config/bragbook-mcp/config.json` (file mode 600; no native keychain dependency). Tokens are refreshed automatically.
+5. **Print ready-to-paste config** for Claude Desktop / Cursor (JSON) and the one-line command for Claude Code (`claude mcp add bragbook -- npx -y bragbook-mcp`).
+
+After setup the MCP entry has no secrets at all:
+
+```json
+{ "mcpServers": { "bragbook": { "command": "npx", "args": ["-y", "bragbook-mcp"] } } }
+```
+
+Other commands: `npx bragbook-mcp status` (who is signed in, which repo, which level), `npx bragbook-mcp logout`. Options `--repo` / `--level` override the saved values (e.g. a second entry with `--level public`).
+
+**Fallbacks**, tried in this order when there is no saved sign-in:
+1. `GITHUB_TOKEN` environment variable (a fine-grained, read-only token on one repository) — for locked-down machines or CI.
+2. `gh auth token` if the GitHub CLI is installed and signed in.
+If none works, the server starts but every tool returns a clear message: "run `npx bragbook-mcp setup`".
 
 **Remote** (claude.ai, ChatGPT, mobile): deploy the Worker to your own Cloudflare account, store a fine-grained GitHub token (read-only *Contents* on the one repository) and a link table as secrets, then add `https://<your-worker>/mcp/<secret>` as a remote MCP / connector. Each secret is a long random string mapped to `{repo, level}`; delete it to revoke.
 
@@ -119,7 +128,9 @@ People who already keep a clone can use `--dir /path/to/library` instead of `--r
 
 ## 10. Decisions made by the author of this design (please review)
 
-- **Fine-grained token instead of a GitHub App for v1**: far less setup for a single self-hosting user; the cost is renewing the token when it expires.
+- **Local sign-in uses a public GitHub App + device flow** (owned by the project maintainer; read-only *Contents* on repositories the user chooses). Tokens never leave the user's machine; there is no server in between. Self-hosters can point to their own app with `BRAGBOOK_GITHUB_CLIENT_ID`.
+- **Remote Worker uses a fine-grained token in v1**: a Worker needs server-side credentials; a GitHub App private key would add setup. The cost is renewing the token when it expires.
+- **No `--dir` / local clone mode**, by design (§4).
 - **No web UI in v1**: links are configured as a Worker secret; the "log in and pick a repo" flow moves to §9.
 - **`ask` counts as not public** at the `public` level.
 - **Timeline is built from front matter**, not by parsing `data/timeline.md`, so it stays correct even if the table is out of date.
