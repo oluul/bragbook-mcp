@@ -15,11 +15,17 @@ Adding an MCP server today means a different step for every AI tool: a CLI comma
 - **Adding a tool later is one command and needs no new sign-in.** Typical case: someone sets up with only Claude, and months later starts using Codex. Running `npx bragbook-mcp install` (or `setup` again) finds Codex, sees bragbook is already in Claude, and adds it to Codex only.
 - One-click "Add to Cursor" and "Add to VS Code" buttons in the README.
 
-**Supported tools (v1):** Claude Code, Claude Desktop, Cursor, VS Code, Codex.
+**Supported tools (v1), added automatically:**
+- Claude Code (CLI), Claude Desktop
+- Codex — one entry covers the Codex CLI, the Codex desktop app and the Codex IDE extension, which all read `~/.codex/config.toml`
+- Cursor, VS Code (GitHub Copilot), Windsurf, Kiro
+- Gemini CLI, GitHub Copilot CLI
+
+**Shown as copy-paste snippets in the README** (their config format is less certain or uses comments we can't safely rewrite): Zed, Cline, OpenCode, and any other MCP client.
 
 **Non-goals**
 - A graphical installer, a Claude Desktop extension bundle (`.mcpb`), browser-based setup.
-- Other tools (Windsurf, Gemini CLI, Zed, …). The client list is a table, so adding one later is small.
+- Automatic editing for Zed, Cline, OpenCode (README snippets instead). The client list is a table, so adding one later is small.
 
 **Anti-goals**
 - Breaking a user's config file, or touching any entry that isn't ours.
@@ -80,27 +86,31 @@ npx bragbook-mcp uninstall [--level public] [--only …] [--yes]
 | Tool | Detect | Add / remove |
 |---|---|---|
 | Claude Code | `claude --version` succeeds | `claude mcp remove -s user <name>` (ignore "not found"), then `claude mcp add -s user <name> -- npx -y bragbook-mcp [--level public]` |
-| Codex | `codex --version` succeeds | `codex mcp remove <name>` (ignore errors), then `codex mcp add <name> -- npx -y bragbook-mcp […]` |
+| Codex (CLI, desktop app, IDE extension) | `$CODEX_HOME` or `~/.codex` exists, or `codex --version` succeeds | edit `config.toml`: replace our `[mcp_servers.<name>]` table (and its sub-tables) or append it. File editing, not `codex mcp add`, because the desktop app alone doesn't install the `codex` command |
 | VS Code | user settings dir exists (`~/Library/Application Support/Code/User`, `%APPDATA%\Code\User`, `~/.config/Code/User`) | edit `<dir>/mcp.json`, key `servers.<name>` = `{ "type": "stdio", "command", "args", "env" }` |
 | Claude Desktop | config dir exists (`~/Library/Application Support/Claude`, `%APPDATA%\Claude`; Linux: `~/.config/Claude`) | edit `claude_desktop_config.json`, key `mcpServers.<name>` = `{ "command", "args", "env" }` |
 | Cursor | `~/.cursor` exists | edit `~/.cursor/mcp.json`, key `mcpServers.<name>` |
+| Windsurf | `~/.codeium/windsurf` exists | edit `~/.codeium/windsurf/mcp_config.json`, key `mcpServers.<name>` |
+| Kiro | `~/.kiro` exists | edit `~/.kiro/settings/mcp.json`, key `mcpServers.<name>` |
+| Gemini CLI | `~/.gemini` exists | edit `~/.gemini/settings.json`, key `mcpServers.<name>` |
+| GitHub Copilot CLI | `$COPILOT_HOME` or `~/.copilot` exists | edit `mcp-config.json`, key `mcpServers.<name>` = `{ "type": "local", "command", "args", "env", "tools": ["*"] }` |
 
 VS Code is edited as a file rather than via `code --add-mcp`, because the `code` command is often not on PATH and a file edit also gives us remove and "is it installed?".
 
-### Editing JSON config files safely
+### Editing config files safely
 
 - Missing file → create it with just our entry.
 - Parse with `JSON.parse`. If parsing fails (comments, trailing commas, broken file) → **do not touch it**; report "couldn't read <file>, add this manually:" plus the snippet.
 - Before the first change in a run, copy the file to `<file>.bragbook-mcp.bak`.
-- Change only our key; keep every other key and server as is. Write with 2-space indentation, atomically (temp file + rename), preserving the file's mode.
+- Change only our key; keep every other key and server as is. For Codex's TOML, our table is found by its header line `[mcp_servers.<name>]` (plus `[mcp_servers.<name>.…]` sub-tables) and replaced up to the next table header; every other line stays byte-for-byte. A file whose layout we can't recognise (e.g. our name used as an inline table) is reported and left alone. Write with 2-space indentation, atomically (temp file + rename), preserving the file's mode.
 
 ### PATH for desktop apps
 
-Desktop apps (Claude Desktop, Cursor, VS Code) started from the Dock or Start menu often don't see the shell's PATH, so `npx` installed through nvm or Homebrew is "not found". For the file-based tools we therefore write:
+Desktop apps (Claude Desktop, Codex desktop, Cursor, VS Code, Windsurf, Kiro) started from the Dock or Start menu often don't see the shell's PATH, so `npx` installed through nvm or Homebrew is "not found". For the file-based tools we therefore write:
 - `command`: the absolute path of `npx` next to the Node.js running setup (`dirname(process.execPath)/npx`, `npx.cmd` on Windows), falling back to `"npx"` if it doesn't exist;
 - `env.PATH`: that directory prepended to the platform's standard directories.
 
-Claude Code and Codex run from a terminal, so their entries use plain `npx`. If the user upgrades Node.js and the absolute path disappears, `npx bragbook-mcp install` fixes it; the troubleshooting section says so.
+Claude Code runs from a terminal, so its entry uses plain `npx`; every file-based entry (including Codex, Gemini CLI and Copilot CLI, which are harmless to give an absolute path) uses the absolute path. If the user upgrades Node.js and the absolute path disappears, `npx bragbook-mcp install` fixes it; the troubleshooting section says so.
 
 ### README buttons
 
@@ -116,8 +126,10 @@ Fake `exec` and a temporary home directory:
 - Detection finds exactly the tools whose CLI or directory exists.
 - JSON merge keeps other servers and keys; creates missing files; backup written once; invalid JSON is left byte-for-byte unchanged and reported.
 - install twice → one entry; uninstall removes only ours; `bragbook-public` coexists with `bragbook`.
-- CLI tools: the exact `claude` / `codex` argument lists, including the remove-then-add order and `--level public`.
-- PATH: absolute npx path + env.PATH for file-based tools, plain `npx` for CLI tools, fallback when the npx file is missing.
+- Claude Code: the exact `claude` argument lists, including the remove-then-add order and `--level public`.
+- Codex TOML: append to a file with other servers and comments; replace our table and its env sub-table; remove; leaves other tables untouched.
+- Each JSON client writes its exact entry shape (Copilot CLI's `type`/`tools`, VS Code's `servers` key).
+- PATH: absolute npx path + env.PATH for file-based tools, plain `npx` for Claude Code, fallback when the npx file is missing.
 - setup: `Y` installs, `n` prints snippets, one tool failing doesn't stop the others.
 - Later tool: config with saved sign-in, Claude Code already has the entry, Codex detected → `install` asks only about Codex, makes no sign-in request, adds Codex.
 - setup again with a valid saved sign-in → no device-code request on `Y`.
