@@ -116,6 +116,16 @@ npm run build
 node dist/cli.js --help
 ```
 
+## Releasing
+
+Bump `version` in `package.json`, commit, then push a matching tag:
+
+```bash
+git tag v0.1.1 && git push origin v0.1.1
+```
+
+The `release` workflow runs the tests and publishes to npm with [trusted publishing](https://docs.npmjs.com/trusted-publishers), so no npm token is involved.
+
 ## License
 
 [MIT](LICENSE)
