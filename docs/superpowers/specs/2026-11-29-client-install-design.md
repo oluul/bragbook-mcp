@@ -1,0 +1,114 @@
+# Add bragbook-mcp to AI tools automatically — Design
+
+Status: draft for review
+Date: 2026-11-29
+
+## Intent
+
+Adding an MCP server today means a different step for every AI tool: a CLI command for some, hand-editing a JSON file for others. For ordinary users that is the hardest part of using bragbook-mcp. The goal is to do it for them: `npx bragbook-mcp setup` ends with the server already added to every supported AI tool on the computer. We accept more code on our side to keep the user's side to one command.
+
+## Goals / non-goals / anti-goals
+
+**Goals**
+- `setup` detects the supported AI tools that are installed, asks once, and adds bragbook-mcp to them.
+- `npx bragbook-mcp install` / `uninstall` do the same later (new tool installed, second `public` entry, removal).
+- One-click "Add to Cursor" and "Add to VS Code" buttons in the README.
+
+**Supported tools (v1):** Claude Code, Claude Desktop, Cursor, VS Code, Codex.
+
+**Non-goals**
+- A graphical installer, a Claude Desktop extension bundle (`.mcpb`), browser-based setup.
+- Other tools (Windsurf, Gemini CLI, Zed, …). The client list is a table, so adding one later is small.
+
+**Anti-goals**
+- Breaking a user's config file, or touching any entry that isn't ours.
+- Writing a token or any secret into an AI tool's config (the sign-in stays in bragbook-mcp's own config).
+- Editing anything without telling the user what was changed and where.
+
+## Approaches
+
+| Approach | Trade-off |
+|---|---|
+| **A. setup installs into detected tools, plus `install` / `uninstall`** ✅ | One command for the user; we maintain an adapter per tool |
+| B. One-click buttons only | Only covers tools with install links (Cursor, VS Code); setup is still a separate terminal step |
+| C. A third-party MCP installer | Depends on an outside service and account; we can't fix it |
+
+Chosen: **A, plus the B buttons for Cursor and VS Code** (the user's pick).
+
+## Design
+
+### User flow
+
+At the end of `setup`, after the level is chosen and the config is saved:
+
+```
+Found these AI tools on this computer: Claude Code, Claude Desktop, Cursor
+Add bragbook to them? [Y/n]
+✓ Claude Code     added (claude mcp add -s user)
+✓ Claude Desktop  added to ~/Library/Application Support/Claude/claude_desktop_config.json (backup saved) — restart Claude Desktop
+✓ Cursor          added to ~/.cursor/mcp.json (backup saved) — restart Cursor
+```
+
+- Answering `n` (or no tool found) prints the manual snippets as today.
+- A tool where adding fails is reported with the reason and its manual snippet; the others still proceed. setup still succeeds.
+
+Commands:
+
+```text
+npx bragbook-mcp install [--level public] [--only claude-code,cursor] [--yes]
+npx bragbook-mcp uninstall [--level public] [--only …] [--yes]
+```
+
+- Entry name: `bragbook` for the default; `bragbook-public` when `--level public` is given (its args include `--level public`).
+- Re-running `install` replaces our entry (idempotent), which also repairs it after a Node.js upgrade (see PATH below).
+- `uninstall` removes only our entry. `logout` does not uninstall (prints a hint to run `uninstall`).
+- `status` lists which tools have the entry.
+
+### Per tool
+
+| Tool | Detect | Add / remove |
+|---|---|---|
+| Claude Code | `claude --version` succeeds | `claude mcp remove -s user <name>` (ignore "not found"), then `claude mcp add -s user <name> -- npx -y bragbook-mcp [--level public]` |
+| Codex | `codex --version` succeeds | `codex mcp remove <name>` (ignore errors), then `codex mcp add <name> -- npx -y bragbook-mcp […]` |
+| VS Code | user settings dir exists (`~/Library/Application Support/Code/User`, `%APPDATA%\Code\User`, `~/.config/Code/User`) | edit `<dir>/mcp.json`, key `servers.<name>` = `{ "type": "stdio", "command", "args", "env" }` |
+| Claude Desktop | config dir exists (`~/Library/Application Support/Claude`, `%APPDATA%\Claude`; Linux: `~/.config/Claude`) | edit `claude_desktop_config.json`, key `mcpServers.<name>` = `{ "command", "args", "env" }` |
+| Cursor | `~/.cursor` exists | edit `~/.cursor/mcp.json`, key `mcpServers.<name>` |
+
+VS Code is edited as a file rather than via `code --add-mcp`, because the `code` command is often not on PATH and a file edit also gives us remove and "is it installed?".
+
+### Editing JSON config files safely
+
+- Missing file → create it with just our entry.
+- Parse with `JSON.parse`. If parsing fails (comments, trailing commas, broken file) → **do not touch it**; report "couldn't read <file>, add this manually:" plus the snippet.
+- Before the first change in a run, copy the file to `<file>.bragbook-mcp.bak`.
+- Change only our key; keep every other key and server as is. Write with 2-space indentation, atomically (temp file + rename), preserving the file's mode.
+
+### PATH for desktop apps
+
+Desktop apps (Claude Desktop, Cursor, VS Code) started from the Dock or Start menu often don't see the shell's PATH, so `npx` installed through nvm or Homebrew is "not found". For the file-based tools we therefore write:
+- `command`: the absolute path of `npx` next to the Node.js running setup (`dirname(process.execPath)/npx`, `npx.cmd` on Windows), falling back to `"npx"` if it doesn't exist;
+- `env.PATH`: that directory prepended to the platform's standard directories.
+
+Claude Code and Codex run from a terminal, so their entries use plain `npx`. If the user upgrades Node.js and the absolute path disappears, `npx bragbook-mcp install` fixes it; the troubleshooting section says so.
+
+### README buttons
+
+Badges under Quick start: "Add to Cursor" and "Add to VS Code", with a note that they replace step 4 only (sign-in via `setup` is still needed). GitHub doesn't render `cursor://` / `vscode:` links as clickable, so use their https redirect forms:
+- Cursor: `https://cursor.com/install-mcp?name=bragbook&config=<base64 of {"command":"npx","args":["-y","bragbook-mcp"]}>`
+- VS Code: `https://insiders.vscode.dev/redirect/mcp/install?name=bragbook&config=<url-encoded {"command":"npx","args":["-y","bragbook-mcp"]}>`
+
+The builder verifies both URL forms against current Cursor / VS Code docs and that clicking them on GitHub opens the install prompt.
+
+### Tests
+
+Fake `exec` and a temporary home directory:
+- Detection finds exactly the tools whose CLI or directory exists.
+- JSON merge keeps other servers and keys; creates missing files; backup written once; invalid JSON is left byte-for-byte unchanged and reported.
+- install twice → one entry; uninstall removes only ours; `bragbook-public` coexists with `bragbook`.
+- CLI tools: the exact `claude` / `codex` argument lists, including the remove-then-add order and `--level public`.
+- PATH: absolute npx path + env.PATH for file-based tools, plain `npx` for CLI tools, fallback when the npx file is missing.
+- setup: `Y` installs, `n` prints snippets, one tool failing doesn't stop the others.
+
+## Left to the builder
+
+Exact wording of prompts and messages, module layout (suggested `src/install/`), badge styling, the standard PATH directories per platform.
