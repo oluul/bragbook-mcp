@@ -1,6 +1,6 @@
 # bragbook-mcp — Design
 
-Status: draft for review
+Status: v1 local server implemented (see `docs/superpowers/plans/2026-11-29-bragbook-mcp-local.md`); remote Worker planned
 Date: 2026-11-29
 
 ## 1. Purpose
@@ -69,17 +69,19 @@ Always, at every level:
 - Mentor comment blocks (`> [!mentor] …`) and HTML comments (template guidance) are removed.
 - Files not visible at the current level behave as if they do not exist (no "forbidden" errors that reveal their existence).
 - Search runs on the already-filtered text, so snippets can never contain removed content.
+- The `sources` front-matter field (inbox file names) is never returned.
+- At `public`, any line that links to a `data/` document that is not visible is removed, so index files such as `timeline.md` or an experience's project list don't leak the names of private documents.
 
 ## 6. Tools
 
-All tools are read-only and return JSON (`structuredContent`) plus a short text rendering.
+All tools are read-only and return JSON as `structuredContent`, plus the same JSON as text for clients that only read text.
 
 | Tool | Input | Output |
 |---|---|---|
-| `get_profile` | — | `{name, name_en, headline, location, contact[], looking_for}` from `data/profile.md` (contact only at `full`, unless marked `public-ok`) |
-| `get_timeline` | `from?`, `to?` (`YYYY-MM`) | Ordered list of `{kind: work\|project\|education\|gap, name, role?, start, end, file?}` overlapping the range; gaps ≥ 2 months between work entries are computed |
-| `list_projects` | `company?`, `skill?`, `keyword?` | `{name, company, start, end, role, tech[], summary, file}` for matching projects |
-| `search` | `query`, `limit?` (default 10) | `{file, section, snippet}` matches, case-insensitive, CJK-aware substring search |
+| `get_profile` | — | `{found, file, basics, sections}` from `data/profile.md`: `basics` are the `- key：value` bullets under 基本信息, `sections` each `##` section's text (bragbook profiles are free text, so no fixed fields) |
+| `get_timeline` | `from?`, `to?` (`YYYY-MM`) | `{entries}`: `{kind: work\|project\|education\|gap, name, role?, company?, start, end?, file?}` overlapping the range, most recent first; gaps ≥ 2 months without work are computed **at `full` only** (at `public`, a hidden job would look like a gap) |
+| `list_projects` | `company?`, `skill?`, `keyword?` | `{projects}`: `{name, company?, start?, end?, role?, tech[], summary, file}` for matching projects |
+| `search` | `query`, `limit?` (default 10, max 50) | `{results}`: `{file, section, snippet}` for sections containing every word of the query (case-insensitive substring, works for CJK) |
 | `get_document` | `path` (e.g. `data/projects/x.md`) | `{path, front_matter, markdown}` filtered by level |
 
 Data comes from front matter (`company`, `title`, `start`, `end`, `role`, `tech`, `visibility`, …) and the fixed section headings defined by bragbook's templates; `present` is treated as the current month.
