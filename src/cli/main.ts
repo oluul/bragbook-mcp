@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { homedir } from "node:os";
 import { parseArgs } from "node:util";
 import { configPath } from "../auth/config.js";
 import { CLIENT_ID } from "../auth/device.js";
@@ -9,6 +11,8 @@ import { logout } from "./logout.js";
 import { serve } from "./serve.js";
 import { setup } from "./setup.js";
 import { status } from "./status.js";
+import { installCommand, uninstallCommand } from "./install.js";
+import { CLIENT_IDS, type ClientId } from "../install/clients.js";
 
 export type { Deps } from "./io.js";
 
@@ -18,11 +22,16 @@ Usage:
   npx bragbook-mcp setup     Sign in with GitHub, pick your library repository and access level
   npx bragbook-mcp           Run the MCP server (stdio); this is what MCP clients start
   npx bragbook-mcp status    Show sign-in, repository and access level
+  npx bragbook-mcp install   Add bragbook to the AI tools on this computer (e.g. one you started using later)
+  npx bragbook-mcp uninstall Remove bragbook from your AI tools
   npx bragbook-mcp logout    Remove the saved sign-in and settings
 
 Options:
   --repo <owner/name>        Use this repository instead of the saved one
   --level <public|full>      Use this access level instead of the saved one
+                             (install/uninstall: --level public manages a separate "bragbook-public" entry)
+  --only <tools>             install/uninstall: only these, comma-separated (${CLIENT_IDS.join(", ")})
+  --yes                      install/uninstall: don't ask
   -h, --help                 Show this help
   -v, --version              Show the version`;
 
@@ -36,6 +45,10 @@ export function defaultDeps(): Deps {
     now: Date.now,
     exec: execText,
     clientId: CLIENT_ID,
+    home: homedir(),
+    platform: process.platform,
+    execPath: process.execPath,
+    exists: existsSync,
   };
 }
 
@@ -47,7 +60,14 @@ export async function main(argv: string[], partial: Partial<Deps> = {}): Promise
     parsed = parseArgs({
       args: argv,
       allowPositionals: true,
-      options: { repo: { type: "string" }, level: { type: "string" }, help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" } },
+      options: {
+        repo: { type: "string" },
+        level: { type: "string" },
+        only: { type: "string" },
+        yes: { type: "boolean", short: "y" },
+        help: { type: "boolean", short: "h" },
+        version: { type: "boolean", short: "v" },
+      },
     });
   } catch (e) {
     io.print(`${(e as Error).message}\n\n${HELP}`);
@@ -64,7 +84,17 @@ export async function main(argv: string[], partial: Partial<Deps> = {}): Promise
     io.print("--repo must look like owner/name");
     return 2;
   }
+  let only: ClientId[] | undefined;
+  if (values.only !== undefined) {
+    only = values.only.split(",").map((s) => s.trim()).filter(Boolean) as ClientId[];
+    const bad = only.find((id) => !CLIENT_IDS.includes(id));
+    if (bad) {
+      io.print(`Unknown tool: ${bad}. Valid: ${CLIENT_IDS.join(", ")}`);
+      return 2;
+    }
+  }
   const overrides = { repo: values.repo, level: values.level as Level | undefined };
+  const toolOptions = { level: overrides.level, only, yes: values.yes };
   switch (positionals[0]) {
     case undefined:
     case "serve":
@@ -73,6 +103,10 @@ export async function main(argv: string[], partial: Partial<Deps> = {}): Promise
       return setup(deps);
     case "status":
       return status(deps, overrides);
+    case "install":
+      return installCommand(deps, toolOptions);
+    case "uninstall":
+      return uninstallCommand(deps, toolOptions);
     case "logout":
       return logout(deps);
     default:

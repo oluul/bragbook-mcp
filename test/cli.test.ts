@@ -34,7 +34,8 @@ function githubRoutes(): Record<string, Handler> {
 async function deps(answers: string[], extra: Partial<Deps> = {}) {
   const io = fakeIo(answers);
   const d: Deps = { io, fetch: fakeFetch(githubRoutes()), env: {}, configPath: await tmpConfig(), sleep: async () => {}, now: () => 0,
-    exec: async () => { throw new Error("no gh"); }, clientId: "cid", ...extra };
+    exec: async () => { throw new Error("no gh"); }, clientId: "cid", home: "/nonexistent-home", platform: "linux",
+    execPath: "/nonexistent/node", exists: () => false, clients: [], ...extra };
   return { io, d };
 }
 

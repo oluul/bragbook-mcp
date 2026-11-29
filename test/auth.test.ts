@@ -129,7 +129,7 @@ test("tokenGetter: concurrent calls share one refresh; refresh saves only auth i
   await saveConfig({ ...old, repo: "o/newer" }, p); // setup ran again meanwhile
   let refreshes = 0;
   const f = fakeFetch({ [TOKEN]: async () => { refreshes++; await new Promise((r) => setTimeout(r, 5)); return json({ access_token: "new", expires_in: 28800, refresh_token: "r2" }); } });
-  const deps = { io: null as any, fetch: f, env: {}, configPath: p, sleep: noSleep, now: () => 0, exec: async () => { throw 0; }, clientId: "cid" };
+  const deps = { io: null as any, fetch: f, env: {}, configPath: p, sleep: noSleep, now: () => 0, exec: async () => { throw 0; }, clientId: "cid", home: "/nonexistent-home", platform: "linux" as const, execPath: "/n/node", exists: () => false, clients: [] };
   const get = tokenGetter(deps, structuredClone(old));
   const tokens = await Promise.all([get(), get(), get(), get()]);
   expect(tokens.map((t) => t.token)).toEqual(["new", "new", "new", "new"]);
@@ -143,7 +143,7 @@ test("tokenGetter: a newer token saved by another process is used instead of ref
   const stale: Config = { version: 1, repo: "o/r", auth: { token: "old", expires_at: new Date(0).toISOString(), refresh_token: "r" } };
   await saveConfig({ ...stale, auth: { token: "other", expires_at: new Date(99_999_999).toISOString(), refresh_token: "r9" } }, p);
   const f = fakeFetch({});
-  const deps = { io: null as any, fetch: f, env: {}, configPath: p, sleep: noSleep, now: () => 0, exec: async () => { throw 0; }, clientId: "cid" };
+  const deps = { io: null as any, fetch: f, env: {}, configPath: p, sleep: noSleep, now: () => 0, exec: async () => { throw 0; }, clientId: "cid", home: "/nonexistent-home", platform: "linux" as const, execPath: "/n/node", exists: () => false, clients: [] };
   expect((await tokenGetter(deps, stale)()).token).toBe("other");
   expect(f.calls).toEqual([]);
 });
