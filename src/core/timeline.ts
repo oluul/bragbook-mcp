@@ -19,14 +19,17 @@ const MIN_GAP_MONTHS = 2;
 const str = (v: unknown): string | undefined =>
   typeof v === "string" && v.trim() !== "" ? v.trim() : typeof v === "number" ? String(v) : undefined;
 
-const slugOf = (path: string) => path.replace(/^.*\//, "").replace(/\.md$/, "");
+export const slugOf = (path: string) => path.replace(/^.*\//, "").replace(/\.md$/, "");
+
+export const isExperience = (d: Doc) => d.frontMatter.type === "experience" || d.path.startsWith("data/experiences/");
+export const isProject = (d: Doc) => d.frontMatter.type === "project" || d.path.startsWith("data/projects/");
 
 /** Company name for a project: the visible experience its `experience` field names, or "personal". */
 export function resolveCompany(project: Doc, docs: Doc[]): string | undefined {
   const exp = str(project.frontMatter.experience);
   if (!exp) return undefined;
   if (exp === "personal") return "personal";
-  const d = docs.find((x) => x.frontMatter.type === "experience" && slugOf(x.path) === exp);
+  const d = docs.find((x) => isExperience(x) && slugOf(x.path) === exp);
   return d ? str(d.frontMatter.company) : undefined;
 }
 
@@ -87,10 +90,10 @@ export function buildTimeline(docs: Doc[], level: Level, opts: { from?: string; 
   const spans: Span[] = [];
   for (const d of docs) {
     const fm = d.frontMatter;
-    if (fm.type === "experience") {
+    if (isExperience(d)) {
       const s = span({ kind: "work", name: str(fm.company) ?? slugOf(d.path), role: str(fm.title), file: d.path }, fm.start, fm.end, now);
       if (s) work.push(s);
-    } else if (fm.type === "project") {
+    } else if (isProject(d)) {
       const s = span({ kind: "project", name: str(fm.name) ?? slugOf(d.path), role: str(fm.role), company: resolveCompany(d, docs), file: d.path }, fm.start, fm.end, now);
       if (s) spans.push(s);
     }
