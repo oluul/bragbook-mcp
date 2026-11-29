@@ -32,12 +32,12 @@ export async function openInBrowser(url: string): Promise<void> {
   }
 }
 
-/** Terminal Io. `print` goes to stderr so stdout stays clean for the MCP protocol. */
+/** Terminal Io for setup/status/logout/help. `serve` never uses it, so stdout stays protocol-only there. */
 export function terminalIo(): Io {
   return {
-    print: (s) => process.stderr.write(s + "\n"),
+    print: (s) => process.stdout.write(s + "\n"),
     ask: async (q) => {
-      const rl = createInterface({ input: process.stdin, output: process.stderr });
+      const rl = createInterface({ input: process.stdin, output: process.stdout });
       try {
         return await rl.question(q);
       } finally {
