@@ -13,7 +13,7 @@ It does not think. It finds, filters and formats data; the connected AI does the
 
 **Goals**
 - Five read-only tools that cover "who am I", "what was I doing in a period", "which projects match X", full-text search, and reading one document.
-- Two ways to run the same code: **local** (stdio, reads a local clone) and **remote** (a self-hosted Cloudflare Worker that reads the private repo from GitHub).
+- Two ways to run the same code, **neither requires cloning anything**: **local** via `npx` (stdio) and **remote** as a self-hosted Cloudflare Worker (Streamable HTTP). Both read the private repository straight from GitHub, so data is always current and there is nothing to sync.
 - Privacy by default: unless a link is explicitly set to `full`, only content marked `public-ok` is returned and private blocks are removed.
 - Small, dependency-light, easy to self-host, MIT-licensed.
 
@@ -43,13 +43,17 @@ It does not think. It finds, filters and formats data; the connected AI does the
             │ privacy filter · tool definitions & handlers    │
             └───────────────▲───────────────────▲────────────┘
                             │ Source interface   │
-          local: FsSource (reads a clone)    remote: GitHubSource (REST API)
-          transport: stdio                   transport: Streamable HTTP (Worker)
+                     GitHubSource (REST API) — used by both
+          local: `npx bragbook-mcp`          remote: Cloudflare Worker
+          transport: stdio                   transport: Streamable HTTP
+          (optional FsSource via --dir for people who already have a clone)
 ```
 
 - **Language**: TypeScript. Node ≥ 20 for local; Cloudflare Workers for remote. Use the official MCP TypeScript SDK for both transports.
 - **Source interface**: `list(prefix) → paths`, `read(path) → text`. Everything else is in core and is tested once.
-- **Remote reads**: GitHub REST API with a token stored as a Worker secret; Git Trees API to list `data/`, file contents fetched per call and cached briefly (Cache API, ~60 s) so the record stays fresh.
+- **Reads**: GitHub REST API. Git Trees API lists `data/`; file contents are fetched per call and cached briefly (~60 s, in memory locally / Cache API on the Worker) so the record stays fresh.
+- **Token**: a fine-grained token with read-only *Contents* on the one repository. Locally it comes from `GITHUB_TOKEN`, or from `gh auth token` if the GitHub CLI is logged in; on the Worker it is a secret.
+- **Distribution**: published to npm as `bragbook-mcp` so `npx -y bragbook-mcp` works with no install step.
 
 ## 5. Access levels and privacy
 
@@ -84,11 +88,21 @@ Data comes from front matter (`company`, `title`, `start`, `end`, `role`, `tech`
 
 ## 7. Running it
 
-**Local** (Claude Desktop, Claude Code, Cursor, Codex …):
+**Local** (Claude Desktop, Claude Code, Cursor, Codex …), no clone needed:
 
 ```json
-{ "mcpServers": { "bragbook": { "command": "npx", "args": ["-y", "bragbook-mcp", "--dir", "/path/to/my-library", "--level", "full"] } } }
+{
+  "mcpServers": {
+    "bragbook": {
+      "command": "npx",
+      "args": ["-y", "bragbook-mcp", "--repo", "<owner>/<repo>", "--level", "full"],
+      "env": { "GITHUB_TOKEN": "<fine-grained read-only token>" }
+    }
+  }
+}
 ```
+
+People who already keep a clone can use `--dir /path/to/library` instead of `--repo`.
 
 **Remote** (claude.ai, ChatGPT, mobile): deploy the Worker to your own Cloudflare account, store a fine-grained GitHub token (read-only *Contents* on the one repository) and a link table as secrets, then add `https://<your-worker>/mcp/<secret>` as a remote MCP / connector. Each secret is a long random string mapped to `{repo, level}`; delete it to revoke.
 
