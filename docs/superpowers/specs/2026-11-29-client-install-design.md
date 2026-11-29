@@ -12,6 +12,7 @@ Adding an MCP server today means a different step for every AI tool: a CLI comma
 **Goals**
 - `setup` detects the supported AI tools that are installed, asks once, and adds bragbook-mcp to them.
 - `npx bragbook-mcp install` / `uninstall` do the same later (new tool installed, second `public` entry, removal).
+- **Adding a tool later is one command and needs no new sign-in.** Typical case: someone sets up with only Claude, and months later starts using Codex. Running `npx bragbook-mcp install` (or `setup` again) finds Codex, sees bragbook is already in Claude, and adds it to Codex only.
 - One-click "Add to Cursor" and "Add to VS Code" buttons in the README.
 
 **Supported tools (v1):** Claude Code, Claude Desktop, Cursor, VS Code, Codex.
@@ -60,9 +61,19 @@ npx bragbook-mcp uninstall [--level public] [--only …] [--yes]
 ```
 
 - Entry name: `bragbook` for the default; `bragbook-public` when `--level public` is given (its args include `--level public`).
+- `install` shows every detected tool with its state and only asks about the ones without our entry:
+
+  ```
+  ✓ Claude Code   already added
+  + Codex         found, not added yet
+  Add bragbook to Codex? [Y/n]
+  ✓ Codex         added (codex mcp add)
+  ```
+- `install` uses the saved sign-in and settings; it never signs in again. Without a saved setup it says to run `setup` first (the entry would work anyway via `GITHUB_TOKEN` / `gh`, so `--yes` still proceeds).
+- Running `setup` again when a valid sign-in is saved asks "Signed in as @x. Keep this sign-in? [Y/n]" and skips the browser step on `Y`, then continues with repository, level and tools.
 - Re-running `install` replaces our entry (idempotent), which also repairs it after a Node.js upgrade (see PATH below).
 - `uninstall` removes only our entry. `logout` does not uninstall (prints a hint to run `uninstall`).
-- `status` lists which tools have the entry.
+- `status` lists which tools have the entry, and for a detected tool without it prints: "Codex is installed but doesn't have bragbook yet. Run `npx bragbook-mcp install`." The README troubleshooting table gets the same line.
 
 ### Per tool
 
@@ -108,6 +119,9 @@ Fake `exec` and a temporary home directory:
 - CLI tools: the exact `claude` / `codex` argument lists, including the remove-then-add order and `--level public`.
 - PATH: absolute npx path + env.PATH for file-based tools, plain `npx` for CLI tools, fallback when the npx file is missing.
 - setup: `Y` installs, `n` prints snippets, one tool failing doesn't stop the others.
+- Later tool: config with saved sign-in, Claude Code already has the entry, Codex detected → `install` asks only about Codex, makes no sign-in request, adds Codex.
+- setup again with a valid saved sign-in → no device-code request on `Y`.
+- status: detected tool without our entry → the "Run `npx bragbook-mcp install`" hint.
 
 ## Left to the builder
 
