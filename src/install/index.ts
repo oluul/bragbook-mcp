@@ -1,5 +1,6 @@
 import type { Level } from "../core/privacy.js";
 import type { Deps } from "../cli/io.js";
+import { logError, logPath } from "../diagnostics/log.js";
 import { CLIENTS, type Client, type ClientEnv, type ClientId } from "./clients.js";
 
 export const MANUAL_URL = "https://github.com/oluul/bragbook-mcp#add-it-to-other-ai-tools";
@@ -77,6 +78,7 @@ export async function addToTools(d: Deps, o: ToolOptions = {}): Promise<{ found:
       added++;
       io.print(`  ✓ ${col(s.client.name)}${r.message}${s.client.restart ? ` — ${s.client.restart}` : ""}`);
     } else {
+      await logError(logPath(d.configPath), `install:${s.client.id}`, new Error(r.message));
       io.print(`  ✗ ${col(s.client.name)}${r.message}`);
       if (r.manual) for (const line of r.manual.split("\n")) io.print(`    ${line}`);
     }

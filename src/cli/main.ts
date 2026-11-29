@@ -11,6 +11,7 @@ import { logout } from "./logout.js";
 import { serve } from "./serve.js";
 import { setup } from "./setup.js";
 import { status } from "./status.js";
+import { doctor } from "./doctor.js";
 import { installCommand, uninstallCommand } from "./install.js";
 import { CLIENT_IDS, type ClientId } from "../install/clients.js";
 
@@ -24,6 +25,7 @@ Usage:
   npx bragbook-mcp status    Show sign-in, repository and access level
   npx bragbook-mcp install   Add bragbook to the AI tools on this computer (e.g. one you started using later)
   npx bragbook-mcp uninstall Remove bragbook from your AI tools
+  npx bragbook-mcp doctor    Print a report to share when something doesn't work
   npx bragbook-mcp logout    Remove the saved sign-in and settings
 
 Options:
@@ -107,6 +109,8 @@ export async function main(argv: string[], partial: Partial<Deps> = {}): Promise
       return installCommand(deps, toolOptions);
     case "uninstall":
       return uninstallCommand(deps, toolOptions);
+    case "doctor":
+      return doctor(deps);
     case "logout":
       return logout(deps);
     default:

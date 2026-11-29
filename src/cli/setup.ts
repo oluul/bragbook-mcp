@@ -1,5 +1,6 @@
 import { loadConfig, saveConfig, type Config, type SavedAuth } from "../auth/config.js";
 import { addToTools } from "../install/index.js";
+import { logError, logPath } from "../diagnostics/log.js";
 import { APP_SLUG, pollForToken, requestDeviceCode } from "../auth/device.js";
 import { isBragbookRepo, listReadableRepos } from "../auth/repos.js";
 import type { Level } from "../core/privacy.js";
@@ -107,7 +108,9 @@ export async function setup(deps: Deps): Promise<number> {
     io.print("Started using another AI tool later? Run `npx bragbook-mcp install`.");
     return 0;
   } catch (e) {
+    await logError(logPath(deps.configPath), "setup", e);
     io.print(`Setup failed: ${e instanceof Error ? e.message : String(e)}`);
+    io.print("Run `npx bragbook-mcp doctor` for a report you can share if you need help.");
     return 1;
   }
 }

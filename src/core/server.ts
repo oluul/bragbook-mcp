@@ -36,10 +36,17 @@ function fail(message: string): CallToolResult {
   return { isError: true, content: [{ type: "text", text: message }] };
 }
 
-async function guarded(fn: () => Promise<CallToolResult>): Promise<CallToolResult> {
+type OnError = (tool: string, err: unknown) => void;
+
+async function guarded(tool: string, onError: OnError | undefined, fn: () => Promise<CallToolResult>): Promise<CallToolResult> {
   try {
     return await fn();
   } catch (e) {
+    try {
+      onError?.(tool, e);
+    } catch {
+      // never let reporting break a tool
+    }
     if (e instanceof AuthError) return fail(AUTH_HINT);
     return fail(`Could not read the library from GitHub: ${e instanceof Error ? e.message : String(e)}`);
   }
@@ -55,7 +62,9 @@ export function instructions(repo: string, level: Library["level"]): string {
 }
 
 /** An MCP server exposing the five read-only tools over one library. */
-export function createServer(library: Library, opts: { repo: string; now?: () => Date }): McpServer {
+/** `onError` receives tool failures (never the arguments), e.g. for the local error log. */
+export function createServer(library: Library, opts: { repo: string; now?: () => Date; onError?: OnError }): McpServer {
+  const g = (tool: string, fn: () => Promise<CallToolResult>) => guarded(tool, opts.onError, fn);
   const now = opts.now ?? (() => new Date());
   const server = new McpServer({ name: "bragbook-mcp", version: VERSION }, { instructions: instructions(opts.repo, library.level) });
 
@@ -66,7 +75,7 @@ export function createServer(library: Library, opts: { repo: string; now?: () =>
       description: "Get the person's profile: basic facts (name, location, contact, …) and each profile section such as positioning and what they are looking for.",
       annotations: READ_ONLY,
     },
-    () => guarded(async () => {
+    () => g("get_profile", async () => {
       const p = getProfile(await library.docs());
       return ok(p ? { found: true, ...p } : { found: false });
     }),
@@ -80,7 +89,7 @@ export function createServer(library: Library, opts: { repo: string; now?: () =>
       inputSchema: { from: MONTH.optional(), to: MONTH.optional() },
       annotations: READ_ONLY,
     },
-    ({ from, to }) => guarded(async () => ok({ entries: buildTimeline(await library.docs(), library.level, { from, to, now: now() }) })),
+    ({ from, to }) => g("get_timeline", async () => ok({ entries: buildTimeline(await library.docs(), library.level, { from, to, now: now() }) })),
   );
 
   server.registerTool(
@@ -91,7 +100,7 @@ export function createServer(library: Library, opts: { repo: string; now?: () =>
       inputSchema: { company: z.string().optional(), skill: z.string().optional(), keyword: z.string().optional() },
       annotations: READ_ONLY,
     },
-    (filter) => guarded(async () => ok({ projects: listProjects(await library.docs(), filter) })),
+    (filter) => g("list_projects", async () => ok({ projects: listProjects(await library.docs(), filter) })),
   );
 
   server.registerTool(
@@ -102,7 +111,7 @@ export function createServer(library: Library, opts: { repo: string; now?: () =>
       inputSchema: { query: z.string().min(1), limit: z.number().int().min(1).max(50).optional() },
       annotations: READ_ONLY,
     },
-    ({ query, limit }) => guarded(async () => ok({ results: search(await library.docs(), query, limit) })),
+    ({ query, limit }) => g("search", async () => ok({ results: search(await library.docs(), query, limit) })),
   );
 
   server.registerTool(
@@ -113,7 +122,7 @@ export function createServer(library: Library, opts: { repo: string; now?: () =>
       inputSchema: { path: z.string() },
       annotations: READ_ONLY,
     },
-    ({ path }) => guarded(async () => {
+    ({ path }) => g("get_document", async () => {
       const p = normalizeDocPath(path);
       const doc = p ? await library.get(p) : undefined;
       if (!doc) return fail(`Not found: ${path}. Use get_timeline or list_projects to find document paths.`);
