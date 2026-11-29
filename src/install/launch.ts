@@ -1,4 +1,4 @@
-import { posix, win32 } from "node:path";
+import { posix } from "node:path";
 import type { Level } from "../core/privacy.js";
 
 export interface Launch {
@@ -24,7 +24,6 @@ export function terminalLaunch(level?: Level): Launch {
 const STANDARD_PATH: Partial<Record<NodeJS.Platform, string[]>> = {
   darwin: ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"],
   linux: ["/usr/local/bin", "/usr/bin", "/bin"],
-  win32: ["C:\\Windows\\System32", "C:\\Windows"],
 };
 
 /**
@@ -32,10 +31,11 @@ const STANDARD_PATH: Partial<Record<NodeJS.Platform, string[]>> = {
  * the absolute npx next to the Node.js running setup, plus a PATH that finds node.
  */
 export function desktopLaunch(level: Level | undefined, o: { execPath: string; platform: NodeJS.Platform; exists: (p: string) => boolean }): Launch {
-  const path = o.platform === "win32" ? win32 : posix;
-  const dir = path.dirname(o.execPath);
-  const npx = path.join(dir, o.platform === "win32" ? "npx.cmd" : "npx");
+  // On Windows, Node is on the system PATH and a .cmd path can't be spawned without a shell: keep plain npx.
+  if (o.platform === "win32") return terminalLaunch(level);
+  const dir = posix.dirname(o.execPath);
+  const npx = posix.join(dir, "npx");
   if (!o.exists(npx)) return terminalLaunch(level);
-  const PATH = [dir, ...(STANDARD_PATH[o.platform] ?? STANDARD_PATH.linux!)].join(o.platform === "win32" ? ";" : ":");
+  const PATH = [dir, ...(STANDARD_PATH[o.platform] ?? STANDARD_PATH.linux!)].join(":");
   return { command: npx, args: serverArgs(level), env: { PATH } };
 }

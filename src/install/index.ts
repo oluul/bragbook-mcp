@@ -1,3 +1,4 @@
+import { execFile } from "node:child_process";
 import type { Level } from "../core/privacy.js";
 import type { Deps } from "../cli/io.js";
 import { logError, logPath } from "../diagnostics/log.js";
@@ -16,10 +17,23 @@ export interface ToolState {
   client: Client;
   detected: boolean;
   installed: boolean;
+  /** Installed but different from what we'd write now (e.g. npx moved after a Node.js upgrade). */
+  outdated: boolean;
+}
+
+/** Client CLIs (claude, codex) can be slow on a cold start; on Windows they are often .cmd shims that need a shell. */
+export function toolRunnerOptions(platform: NodeJS.Platform) {
+  return { timeout: 30_000, shell: platform === "win32", windowsHide: true };
+}
+
+export function runTool(cmd: string, args: string[]): Promise<string> {
+  return new Promise((resolve, reject) => {
+    execFile(cmd, args, toolRunnerOptions(process.platform), (err, stdout) => (err ? reject(err) : resolve(String(stdout))));
+  });
 }
 
 export function clientEnv(d: Deps): ClientEnv {
-  return { home: d.home, platform: d.platform, env: d.env, execPath: d.execPath, exists: d.exists, run: d.exec };
+  return { home: d.home, platform: d.platform, env: d.env, execPath: d.execPath, exists: d.exists, run: d.runTool ?? d.exec };
 }
 
 const clientsOf = (d: Deps, only?: ClientId[]) => (d.clients ?? CLIENTS).filter((c) => !only || only.includes(c.id));
@@ -29,7 +43,8 @@ export async function toolStates(e: ClientEnv, clients: Client[], level?: Level)
   for (const client of clients) {
     const detected = await client.detect(e).catch(() => false);
     const installed = detected ? await client.has(e, level).catch(() => false) : false;
-    out.push({ client, detected, installed });
+    const outdated = installed && client.isCurrent ? !(await client.isCurrent(e, level).catch(() => true)) : false;
+    out.push({ client, detected, installed, outdated });
   }
   return out;
 }
@@ -60,13 +75,18 @@ export async function addToTools(d: Deps, o: ToolOptions = {}): Promise<{ found:
   }
   const col = pad(states);
   io.print("AI tools on this computer:");
-  for (const s of states) io.print(`  ${s.installed ? "✓" : "+"} ${col(s.client.name)}${s.installed ? "already added" : "found, not added yet"}`);
-  const todo = states.filter((s) => !s.installed);
+  for (const s of states) {
+    const [mark, text] = !s.installed ? ["+", "found, not added yet"] : s.outdated ? ["↻", "needs an update (e.g. after a Node.js upgrade)"] : ["✓", "already added"];
+    io.print(`  ${mark} ${col(s.client.name)}${text}`);
+  }
+  const todo = states.filter((s) => !s.installed || s.outdated);
   if (todo.length === 0) {
     io.print("bragbook is already added to every AI tool found.");
     return { found: states.length, added: 0 };
   }
-  if (!o.yes && !yes(await io.ask(`Add bragbook to ${todo.map((s) => s.client.name).join(", ")}? [Y/n] `))) {
+  const names = todo.map((s) => s.client.name).join(", ");
+  const question = todo.some((s) => s.outdated) ? `Add or update bragbook in ${names}? [Y/n] ` : `Add bragbook to ${names}? [Y/n] `;
+  if (!o.yes && !yes(await io.ask(question))) {
     io.print("Nothing changed.");
     printManual(d);
     return { found: states.length, added: 0 };
@@ -101,7 +121,8 @@ export async function removeFromTools(d: Deps, o: ToolOptions = {}): Promise<voi
   }
   const col = pad(states);
   for (const s of states) {
-    const r = await s.client.remove(e, o.level);
+    const r = await s.client.remove(e, o.level).catch((err: unknown) => ({ ok: false, message: err instanceof Error ? err.message : String(err), manual: undefined }));
+    if (!r.ok) await logError(logPath(d.configPath), `uninstall:${s.client.id}`, new Error(r.message));
     io.print(`  ${r.ok ? "✓" : "✗"} ${col(s.client.name)}${r.message}`);
     if (r.manual) for (const line of r.manual.split("\n")) io.print(`    ${line}`);
   }

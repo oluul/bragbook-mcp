@@ -24,6 +24,8 @@ export interface Deps {
   exists: (p: string) => boolean;
   /** AI tool adapters; defaults to all supported tools. */
   clients?: Client[];
+  /** Runs AI tools' own CLIs (claude, codex); defaults to a 30 s timeout, shell on Windows. */
+  runTool?: (cmd: string, args: string[]) => Promise<string>;
 }
 
 /** Best-effort: open a URL in the default browser. The URL is always printed too. */

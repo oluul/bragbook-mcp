@@ -14,6 +14,7 @@ import { status } from "./status.js";
 import { doctor } from "./doctor.js";
 import { installCommand, uninstallCommand } from "./install.js";
 import { CLIENT_IDS, type ClientId } from "../install/clients.js";
+import { runTool } from "../install/index.js";
 
 export type { Deps } from "./io.js";
 
@@ -51,6 +52,7 @@ export function defaultDeps(): Deps {
     platform: process.platform,
     execPath: process.execPath,
     exists: existsSync,
+    runTool,
   };
 }
 

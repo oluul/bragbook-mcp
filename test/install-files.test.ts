@@ -66,9 +66,7 @@ test("desktopLaunch uses absolute npx and PATH when npx sits next to node", () =
     env: { PATH: "/Users/u/.nvm/versions/node/v22/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" } });
   expect(desktopLaunch("public", { execPath: "/n/node", platform: "linux", exists: () => false }))
     .toEqual({ command: "npx", args: ["-y", "bragbook-mcp", "--level", "public"] });
-  const w = desktopLaunch(undefined, { execPath: "C:\\node\\node.exe", platform: "win32", exists: () => true });
-  expect(w.command).toBe("C:\\node\\npx.cmd");
-  expect(w.env!.PATH).toBe("C:\\node;C:\\Windows\\System32;C:\\Windows");
+  // Windows: plain npx (see test/install-review-fixes.test.ts)
 });
 
 test("entry names and args", () => {

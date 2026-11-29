@@ -1,8 +1,9 @@
 import { join } from "node:path";
 import type { Level } from "../core/privacy.js";
-import { hasJson, readText, removeJson, upsertJson, type EditResult } from "./jsonFile.js";
+import { isDeepStrictEqual } from "node:util";
+import { getJson, hasJson, readText, removeJson, upsertJson, type EditResult } from "./jsonFile.js";
 import { desktopLaunch, entryName, serverArgs, type Launch } from "./launch.js";
-import { hasTomlServer, removeToml, renderTomlServer, upsertToml } from "./tomlFile.js";
+import { hasTomlServer, isTomlServerCurrent, removeToml, renderTomlServer, upsertToml } from "./tomlFile.js";
 
 export interface ClientEnv {
   home: string;
@@ -29,6 +30,8 @@ export interface Client {
   restart?: string;
   detect(e: ClientEnv): Promise<boolean>;
   has(e: ClientEnv, level?: Level): Promise<boolean>;
+  /** Whether an existing entry matches what `add` would write now (absent = can't tell, treated as current). */
+  isCurrent?(e: ClientEnv, level?: Level): Promise<boolean>;
   add(e: ClientEnv, level?: Level): Promise<Outcome>;
   remove(e: ClientEnv, level?: Level): Promise<Outcome>;
 }
@@ -61,7 +64,9 @@ function editOutcome(r: EditResult, manual: () => string, removing = false): Out
     case "absent":
       return { ok: true, message: removing ? "not added" : "already added" };
     case "unreadable":
-      return { ok: false, message: `couldn't read ${r.file} (it may contain comments); add this manually:`, manual: manual() };
+      return removing
+        ? { ok: false, message: `couldn't edit ${r.file} (it may contain comments); remove "bragbook" from it by hand` }
+        : { ok: false, message: `couldn't read ${r.file} (it may contain comments); add this manually:`, manual: manual() };
   }
 }
 
@@ -82,6 +87,7 @@ function jsonClient(o: {
     restart: o.restart,
     detect: async (e) => e.exists(o.dir(e)),
     has: (e, level) => hasJson(o.file(e), [o.key, entryName(level)]),
+    isCurrent: async (e, level) => isDeepStrictEqual(await getJson(o.file(e), [o.key, entryName(level)]), entry(e, level)),
     add: async (e, level) => editOutcome(await upsertJson(o.file(e), [o.key, entryName(level)], entry(e, level)), () => snippet(e, level)),
     remove: async (e, level) => editOutcome(await removeJson(o.file(e), [o.key, entryName(level)]), () => snippet(e, level), true),
   };
@@ -122,11 +128,13 @@ const codex: Client = {
   restart: "restart the Codex app if it's open",
   detect: async (e) => e.exists(codexHome(e)) || (await succeeds(e.run("codex", ["--version"]))),
   has: async (e, level) => hasTomlServer((await readText(join(codexHome(e), "config.toml"))) ?? "", entryName(level)),
+  isCurrent: async (e, level) =>
+    isTomlServerCurrent((await readText(join(codexHome(e), "config.toml"))) ?? "", entryName(level), launchFor(e, level)),
   add: async (e, level) =>
     editOutcome(await upsertToml(join(codexHome(e), "config.toml"), entryName(level), launchFor(e, level)), () =>
       renderTomlServer(entryName(level), launchFor(e, level))),
   remove: async (e, level) =>
-    editOutcome(await removeToml(join(codexHome(e), "config.toml"), entryName(level)), () => "", true),
+    editOutcome(await removeToml(join(codexHome(e), "config.toml"), entryName(level)), () => `remove the [mcp_servers.${entryName(level)}] table by hand`, true),
 };
 
 export const CLIENTS: Client[] = [
