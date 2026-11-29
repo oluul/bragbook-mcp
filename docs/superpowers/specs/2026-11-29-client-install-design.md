@@ -1,6 +1,6 @@
 # Add bragbook-mcp to AI tools automatically — Design
 
-Status: draft for review
+Status: implemented (see docs/superpowers/plans/2026-11-29-client-install.md)
 Date: 2026-11-29
 
 ## Intent
