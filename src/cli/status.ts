@@ -12,7 +12,7 @@ export async function status(deps: Deps, overrides: { repo?: string; level?: str
     const { token, source } = await tokenGetter(deps, config)();
     io.print(source === "saved" ? `Signed in: @${config?.auth?.login ?? "unknown"} (saved)` : `Signed in: using ${source === "gh" ? "gh auth token" : "GITHUB_TOKEN"}`);
     io.print(`Repository: ${repo ?? "(none)"}`);
-    io.print(`Access level: ${overrides.level ?? config?.level ?? "public"}`);
+    io.print(`Access level: ${overrides.level ?? (config?.level === "full" ? "full" : "public")}`);
     io.print(`Config: ${deps.configPath}`);
     if (!repo) {
       io.print("No repository configured. Run `npx bragbook-mcp setup`.");

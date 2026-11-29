@@ -3,14 +3,14 @@ import { stripHtmlComments, stripMentorBlocks } from "./markdown.js";
 
 export type Level = "public" | "full";
 
-/** Whether a document can be seen at a level. `ask` and missing visibility are not public. */
+/** Whether a document can be seen at a level. `ask` and missing visibility are not public; any level other than "full" acts as public. */
 export function isVisible(frontMatter: Record<string, unknown>, valid: boolean, level: Level): boolean {
   if (level === "full") return true;
   return valid && frontMatter.visibility === "public-ok";
 }
 
-const PRIVATE_BLOCK = /<!--\s*private\b[\s\S]*?-->[\s\S]*?<!--\s*\/private\s*-->/g;
-const UNCLOSED_PRIVATE = /<!--\s*private\b[\s\S]*$/;
+const PRIVATE_BLOCK = /<!--\s*private\b[\s\S]*?-->[\s\S]*?<!--\s*\/private\s*-->/gi;
+const UNCLOSED_PRIVATE = /<!--\s*private\b[\s\S]*$/i;
 const LINK = /\[[^\]]*\]\(\s*<?([^)\s>]+)>?[^)]*\)/g;
 
 /** Resolve a Markdown link target relative to a document, or null for external links. */
@@ -27,18 +27,20 @@ function linkTarget(target: string, docPath: string): string | null {
 
 function linksToHidden(line: string, docPath: string, visible: Set<string>): boolean {
   for (const m of line.matchAll(LINK)) {
+    // Any relative link to something that is not a visible document could reveal a hidden name.
     const p = linkTarget(m[1], docPath);
-    if (p && p.startsWith("data/") && p.endsWith(".md") && !visible.has(p)) return true;
+    if (p !== null && p !== docPath && !visible.has(p)) return true;
   }
   return false;
 }
 
-/** Filter a document body for a level. See docs/design.md §5. */
+/** Filter a document body for a level. See docs/design.md §5. Any level other than "full" is filtered as public. */
 export function filterBody(body: string, level: Level, visiblePaths: Set<string>, docPath: string): string {
+  const isPublic = level !== "full";
   let md = body;
-  if (level === "public") md = md.replace(PRIVATE_BLOCK, "").replace(UNCLOSED_PRIVATE, "");
+  if (isPublic) md = md.replace(PRIVATE_BLOCK, "").replace(UNCLOSED_PRIVATE, "");
   md = stripHtmlComments(stripMentorBlocks(md));
-  if (level === "public") {
+  if (isPublic) {
     md = md
       .split("\n")
       .filter((line) => !linksToHidden(line, docPath, visiblePaths))

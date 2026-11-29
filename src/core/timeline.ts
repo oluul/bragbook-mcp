@@ -37,6 +37,8 @@ interface Span {
   entry: TimelineEntry;
   start: number;
   end: number;
+  /** No valid end date: unknown how long it lasted. */
+  open?: boolean;
 }
 
 function span(entry: Omit<TimelineEntry, "start" | "end">, start: unknown, end: unknown, now: Date): Span | null {
@@ -47,7 +49,7 @@ function span(entry: Omit<TimelineEntry, "start" | "end">, start: unknown, end: 
   if (end === "present") out.end = "present";
   else if (e !== null) out.end = fromMonth(e);
   for (const k of Object.keys(out) as (keyof TimelineEntry)[]) if (out[k] === undefined) delete out[k];
-  return { entry: out, start: s, end: e ?? s };
+  return { entry: out, start: s, end: e ?? s, open: e === null };
 }
 
 function educationSpans(docs: Doc[], now: Date): Span[] {
@@ -74,12 +76,15 @@ function gaps(work: Span[], now: Date): Span[] {
     const entry: TimelineEntry = { kind: "gap", name: "gap", start: fromMonth(from), end: ongoing ? "present" : fromMonth(to) };
     out.push({ entry, start: from, end: to });
   };
+  // After a job with no end date we cannot know whether there was a gap.
+  let unknown = false;
   for (const w of sorted) {
-    if (coveredTo !== null && w.start > coveredTo + 1) add(coveredTo + 1, w.start - 1, false);
+    if (coveredTo !== null && !unknown && w.start > coveredTo + 1) add(coveredTo + 1, w.start - 1, false);
+    if (coveredTo === null || w.end >= coveredTo) unknown = Boolean(w.open);
     coveredTo = coveredTo === null ? w.end : Math.max(coveredTo, w.end);
   }
   const current = toMonth("present", now)!;
-  if (coveredTo !== null && coveredTo < current) add(coveredTo + 1, current, true);
+  if (coveredTo !== null && !unknown && coveredTo < current) add(coveredTo + 1, current, true);
   return out;
 }
 

@@ -7,9 +7,14 @@ import type { Deps } from "./io.js";
 
 /** Token getter bound to a loaded config; refreshed sign-ins are saved back. */
 export function tokenGetter(deps: Deps, config: Config | null): () => Promise<{ token: string; source: TokenSource }> {
+  const reload = () => loadConfig(deps.configPath);
+  // Refresh tokens are single-use: write back only `auth`, keeping whatever setup saved since.
+  const save = async (c: Config) => saveConfig({ ...((await reload().catch(() => null)) ?? c), auth: c.auth }, deps.configPath);
+  let inflight: Promise<{ token: string; source: TokenSource }> | null = null;
+  // One resolution at a time, so concurrent tool calls never spend the refresh token twice.
   return () =>
-    resolveToken({ config, env: deps.env, fetch: deps.fetch, exec: deps.exec, now: deps.now, clientId: deps.clientId,
-      save: (c) => saveConfig(c, deps.configPath) });
+    (inflight ??= resolveToken({ config, env: deps.env, fetch: deps.fetch, exec: deps.exec, now: deps.now, clientId: deps.clientId, save, reload })
+      .finally(() => { inflight = null; }));
 }
 
 export async function openLibrary(deps: Deps, repo: string, level: Level, config?: Config | null): Promise<Library> {

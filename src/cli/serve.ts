@@ -16,7 +16,7 @@ const notConfigured: Source = {
 export async function serve(deps: Deps, overrides: { repo?: string; level?: Level }): Promise<number> {
   const config = await loadConfig(deps.configPath).catch(() => null);
   const repo = overrides.repo ?? config?.repo;
-  const level = overrides.level ?? config?.level ?? "public";
+  const level: Level = overrides.level ?? (config?.level === "full" ? "full" : "public");
   let library: Library;
   if (repo) {
     library = await openLibrary(deps, repo, level, config);

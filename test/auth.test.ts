@@ -120,3 +120,30 @@ test("listReadableRepos follows pagination; isBragbookRepo checks config file", 
   expect(await isBragbookRepo(f, "t", "o/cv")).toBe(true);
   expect(await isBragbookRepo(f, "t", "o/a")).toBe(false);
 });
+
+test("tokenGetter: concurrent calls share one refresh; refresh saves only auth into the file on disk", async () => {
+  const { tokenGetter } = await import("../src/cli/library.js");
+  const p = join(await mkdtemp(join(tmpdir(), "bbmcp-")), "bragbook-mcp", "config.json");
+  const old: Config = { version: 1, repo: "o/r", level: "full", auth: { token: "old", expires_at: new Date(0).toISOString(), refresh_token: "r" } };
+  await saveConfig(old, p);
+  await saveConfig({ ...old, repo: "o/newer" }, p); // setup ran again meanwhile
+  let refreshes = 0;
+  const f = fakeFetch({ [TOKEN]: async () => { refreshes++; await new Promise((r) => setTimeout(r, 5)); return json({ access_token: "new", expires_in: 28800, refresh_token: "r2" }); } });
+  const deps = { io: null as any, fetch: f, env: {}, configPath: p, sleep: noSleep, now: () => 0, exec: async () => { throw 0; }, clientId: "cid" };
+  const get = tokenGetter(deps, structuredClone(old));
+  const tokens = await Promise.all([get(), get(), get(), get()]);
+  expect(tokens.map((t) => t.token)).toEqual(["new", "new", "new", "new"]);
+  expect(refreshes).toBe(1);
+  expect(await loadConfig(p)).toMatchObject({ repo: "o/newer", auth: { token: "new", refresh_token: "r2" } });
+});
+
+test("tokenGetter: a newer token saved by another process is used instead of refreshing", async () => {
+  const { tokenGetter } = await import("../src/cli/library.js");
+  const p = join(await mkdtemp(join(tmpdir(), "bbmcp-")), "bragbook-mcp", "config.json");
+  const stale: Config = { version: 1, repo: "o/r", auth: { token: "old", expires_at: new Date(0).toISOString(), refresh_token: "r" } };
+  await saveConfig({ ...stale, auth: { token: "other", expires_at: new Date(99_999_999).toISOString(), refresh_token: "r9" } }, p);
+  const f = fakeFetch({});
+  const deps = { io: null as any, fetch: f, env: {}, configPath: p, sleep: noSleep, now: () => 0, exec: async () => { throw 0; }, clientId: "cid" };
+  expect((await tokenGetter(deps, stale)()).token).toBe("other");
+  expect(f.calls).toEqual([]);
+});
