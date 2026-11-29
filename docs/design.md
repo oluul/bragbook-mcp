@@ -122,7 +122,7 @@ If none works, the server starts but every tool returns a clear message: "run `n
 
 ## 9. Later (not v1)
 
-- A GitHub App instead of a personal token (no expiry, repo picker at install time).
+- Remote Worker: use the GitHub App too, instead of a personal token (no expiry, repo picker at install time).
 - A minimal owner-only page to create / revoke links.
 - OAuth for remote MCP clients that support it.
 
@@ -131,7 +131,7 @@ If none works, the server starts but every tool returns a clear message: "run `n
 - **Local sign-in uses a public GitHub App + device flow** (owned by the project maintainer; read-only *Contents* on repositories the user chooses). Tokens never leave the user's machine; there is no server in between. Self-hosters can point to their own app with `BRAGBOOK_GITHUB_CLIENT_ID`.
 - **Remote Worker uses a fine-grained token in v1**: a Worker needs server-side credentials; a GitHub App private key would add setup. The cost is renewing the token when it expires.
 - **No `--dir` / local clone mode**, by design (§4).
-- **No web UI in v1**: links are configured as a Worker secret; the "log in and pick a repo" flow moves to §9.
+- **No web UI in v1**: remote links are configured as a Worker secret; a page to sign in and manage links is in §9.
 - **`ask` counts as not public** at the `public` level.
 - **Timeline is built from front matter**, not by parsing `data/timeline.md`, so it stays correct even if the table is out of date.
 
