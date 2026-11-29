@@ -94,8 +94,8 @@ Data comes from front matter (`company`, `title`, `start`, `end`, `role`, `tech`
 npx bragbook-mcp setup
 ```
 
-1. **Sign in with GitHub** using the OAuth *device flow*: the command shows a short code and opens `github.com/login/device`; the user approves in the browser. The client ID of the **bragbook-mcp GitHub App** is public and built into the package (device flow needs no client secret).
-2. **Pick the repository.** The GitHub App only has read-only *Contents* + *Metadata* permission, and only on repositories where the user installed it. If none is available yet, setup opens the app's install page (`github.com/apps/<app>/installations/new`) so the user selects their library repository, then checks again. Repositories that look like a bragbook library (contain `.bragbook/config.md`) are listed first.
+1. **Sign in with GitHub** using the OAuth *device flow*: the command shows a short code and opens `github.com/login/device`; the user approves in the browser. The client ID of the **[bragbook-mcp GitHub App](https://github.com/apps/bragbook-mcp)** (`Iv23lir5aXSCRkLZQdue`) is public and built into the package (device flow needs no client secret).
+2. **Pick the repository.** The GitHub App only has read-only *Contents* + *Metadata* permission, and only on repositories where the user installed it. If none is available yet, setup opens the app's install page (`github.com/apps/bragbook-mcp/installations/new`) so the user selects their library repository, then checks again. Repositories that look like a bragbook library (contain `.bragbook/config.md`) are listed first.
 3. **Choose the access level** (`full` for your own assistants, `public` for anything else).
 4. **Save** `{repo, level, token, refresh_token}` to `~/.config/bragbook-mcp/config.json` (file mode 600; no native keychain dependency). Tokens are refreshed automatically.
 5. **Print ready-to-paste config** for Claude Desktop / Cursor (JSON) and the one-line command for Claude Code (`claude mcp add bragbook -- npx -y bragbook-mcp`).
