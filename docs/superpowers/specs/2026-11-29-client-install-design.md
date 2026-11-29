@@ -138,3 +138,21 @@ Fake `exec` and a temporary home directory:
 ## Left to the builder
 
 Exact wording of prompts and messages, module layout (suggested `src/install/`), badge styling, the standard PATH directories per platform.
+
+## Addendum: local diagnostics and a two-level README
+
+Requested alongside this work.
+
+### Diagnostics (local only)
+
+Error reports must not leave the machine on their own: error messages can contain career data, and the README promises the server talks only to GitHub. So:
+
+- **Error log:** errors from tools, `serve`, `setup`, `install` and uncaught exceptions are appended as JSON lines to `bragbook-mcp.log` next to the config file (`{time, version, where, name, message, status?}`). Tokens are redacted (`gh[opsu]_…`, `ghr_…`, `github_pat_…`, `Bearer …`); tool arguments and file contents are never logged. Rotated at 256 KB (one `.1` kept).
+- **`npx bragbook-mcp doctor`:** prints a report to copy into an issue: bragbook-mcp / Node / OS versions, config present, sign-in source (never the token), repository and level, GitHub check (status of `GET /repos/{repo}` and remaining rate limit), AI tools found and whether bragbook is added (with the command each would run), last 20 log entries (redacted), and the issue link `https://github.com/oluul/bragbook-mcp/issues/new`.
+- Opt-in remote reporting is a possible later addition, not part of this work.
+
+### README
+
+Two levels, plain language:
+- **Simple use** (visible): what it is in two sentences; **Get started in two steps** (`npx bragbook-mcp setup`, then ask your assistant); what you can ask (table); a few tips; "Is my data safe?" in four bullets. Important points use GitHub callouts (`> [!TIP]`, `> [!IMPORTANT]`).
+- **Advanced use** (each in a collapsed `<details>` block): access levels and privacy details, commands, adding to more tools / manual setup (incl. Zed, Cline, OpenCode), troubleshooting and `doctor`, other ways to sign in, where things are stored / revoking, using your own GitHub App, why it reads GitHub instead of a clone, remote use (planned), contributing.

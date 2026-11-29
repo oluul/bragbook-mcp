@@ -38,6 +38,8 @@ src/install/jsonFile.ts    JSON config editing + shared safe-write helper
 src/install/tomlFile.ts    Codex config.toml editing (text-level, our tables only)
 src/install/clients.ts     the client table: detect / has / add / remove per tool
 src/install/index.ts       orchestration: list state, ask, add/remove, report
+src/diagnostics/log.ts     local error log (redacted, rotated)
+src/cli/doctor.ts          diagnostic report
 src/cli/install.ts         install / uninstall commands
 src/cli/setup.ts           (modify) keep saved sign-in; tools step
 src/cli/status.ts          (modify) per-tool state + hints
@@ -289,15 +291,59 @@ test("setup with no tools found prints the manual snippets", async () => { /* co
 
 ---
 
-### Task 6: README, buttons, snippets
+### Task 6: Local diagnostics (error log + doctor)
+
+**Files:** Create `src/diagnostics/log.ts`, `src/cli/doctor.ts`; Modify `src/core/server.ts` (error hook), `src/cli/serve.ts`, `src/cli/setup.ts`, `src/install/index.ts`, `src/cli.ts`, `src/cli/main.ts`; Test `test/diagnostics.test.ts`
+
+**Interfaces — Produces:**
+- `logPath(configPath: string): string` → `join(dirname(configPath), "bragbook-mcp.log")`
+- `redact(s: string): string` — replaces `/\b(gh[opsu]_[A-Za-z0-9]{20,}|ghr_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/g` and `/Bearer\s+\S+/g` with `[redacted]`
+- `logError(file: string, where: string, err: unknown, now = new Date()): Promise<void>` — appends `{"time","version","where","name","message","status"?}` (message redacted, ≤ 500 chars); rotates to `<file>.1` when the file exceeds 256 KB; never throws.
+- `readRecentErrors(file: string, n = 20): Promise<Record<string, unknown>[]>`
+- `createServer(library, { repo, now?, onError?: (tool: string, err: unknown) => void })` — `guarded` calls `onError(toolName, e)` before returning the error result. `serve` passes `logError(logPath(...), "tool:" + name, e)`.
+- `doctor(deps): Promise<number>` — prints sections `bragbook-mcp <version>`, `Node <v> on <platform> <arch>`, `Config: <path> (found|missing)`, `Sign-in: saved @login | GITHUB_TOKEN | gh | none`, `Repository: <repo> (<level>)`, `GitHub: reachable (rate limit <n> left) | <error>`, `AI tools:` lines (`<name>: added | not added | not found`), `Recent errors:` (or `none`), then `If you need help, open an issue and paste this report (it contains no tokens): https://github.com/oluul/bragbook-mcp/issues/new`. Exit 0.
+- `setup` / `install` failures and the `cli.ts` catch-all also call `logError`.
+
+- [ ] **Step 1: Write the failing tests**
+
+```ts
+test("redact hides tokens", () => {
+  expect(redact("bad ghu_" + "a".repeat(36) + " and Bearer abc.def")).toBe("bad [redacted] and [redacted]");
+});
+test("logError appends JSON lines, redacts, never throws, rotates", async () => {
+  await logError(f, "tool:search", Object.assign(new Error("GitHub API 500: ghs_" + "b".repeat(36)), { status: 500 }));
+  const [e] = await readRecentErrors(f);
+  expect(e).toMatchObject({ where: "tool:search", name: "Error", message: "GitHub API 500: [redacted]" });
+  await expect(logError("/nonexistent/dir/x.log", "w", new Error("x"))).resolves.toBeUndefined();
+  // write > 256 KB → `${f}.1` exists and f is small again
+});
+test("server reports tool errors to onError without the arguments", async () => { /* failing source; onError called with ("search", err) */ });
+test("doctor prints a report without the token", async () => {
+  // saved config with auth.token "ghu_secret…", fake fetch for /repos/o/cv with x-ratelimit-remaining: 4999, one logged error
+  expect(io.out).toContain("Sign-in: saved @me"); expect(io.out).toContain("GitHub: reachable (rate limit 4999 left)");
+  expect(io.out).not.toContain("ghu_secret"); expect(io.out).toContain("https://github.com/oluul/bragbook-mcp/issues/new");
+});
+```
+
+- [ ] **Step 2: Run** `npx vitest run test/diagnostics.test.ts` — Expected: FAIL.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run** `npm test && npm run typecheck` — Expected: PASS.
+- [ ] **Step 5: Commit** `feat: local error log and doctor report`
+
+---
+
+### Task 7: README (two levels), buttons, snippets
+
+Structure per the spec addendum: **Simple use** visible (what it is; *Get started in two steps*; what you can ask; tips; *Is my data safe?*), with `> [!TIP]` / `> [!IMPORTANT]` callouts for the key points (run setup once; it only reads; use `public` for anything you share); **Advanced use** as collapsed `<details>` sections. The buttons go in *Get started*, step 2 alternatives. Content below goes into the matching sections.
+
 
 **Files:** Modify `README.md`, `docs/superpowers/specs/2026-11-29-client-install-design.md` (status line)
 
 - Quick start step 4 becomes: "setup finds the AI tools on your computer and adds bragbook to them" + the list of nine tools; later tools: `npx bragbook-mcp install`.
 - Buttons right under Quick start (shields.io badges): **Add to Cursor** → `https://cursor.com/en/install-mcp?name=bragbook&config=<base64 of JSON.stringify({command:"npx",args:["-y","bragbook-mcp"]})>`; **Add to VS Code** → `https://insiders.vscode.dev/redirect/mcp/install?name=bragbook&config=<encodeURIComponent of JSON.stringify({command:"npx",args:["-y","bragbook-mcp"]})>`. Before committing, check both URL forms against the current Cursor install-links doc and the VS Code MCP docs (fetch the pages); add the note "the buttons only add the server — sign in first with `npx bragbook-mcp setup`".
 - New section `## Add it to other AI tools` (anchor used by setup) with snippets for Zed (`context_servers` in `~/.config/zed/settings.json`), Cline (MCP Servers → Configure → `cline_mcp_settings.json`, `mcpServers`), OpenCode (`opencode.json` → `mcp` → `{ "type": "local", "command": ["npx", "-y", "bragbook-mcp"] }`) and a generic JSON — verify each format against that tool's current docs.
-- Commands block gains `install` / `uninstall` with `--only` (list the ids) and `--yes`.
-- Troubleshooting: "A tool I installed later doesn't have bragbook → `npx bragbook-mcp install`"; "After upgrading Node.js the server fails in a desktop app → `npx bragbook-mcp install`"; "`couldn't read …` → add the printed snippet by hand".
+- Commands block gains `install` / `uninstall` with `--only` (list the ids) and `--yes`, and `doctor`.
+- Troubleshooting (mention `npx bragbook-mcp doctor` first): "A tool I installed later doesn't have bragbook → `npx bragbook-mcp install`"; "After upgrading Node.js the server fails in a desktop app → `npx bragbook-mcp install`"; "`couldn't read …` → add the printed snippet by hand".
 - Replace the per-tool manual table with a short "Manual setup" fallback.
 
 - [ ] **Step 1:** Write the README changes.
