@@ -3,14 +3,15 @@ import { stripAnchors } from "./markdown.js";
 
 export interface Profile {
   file: string;
-  /** `- key：value` bullets under 基本信息. */
+  /** `- key：value` / `- key: value` bullets under 基本信息 / Basics. */
   basics: Record<string, string>;
   /** Each non-empty `##` section, by heading. */
   sections: Record<string, string>;
 }
 
 const PROFILE = "data/profile.md";
-const BASICS = "基本信息";
+// Chinese and English template headings.
+const BASICS = ["基本信息", "Basics"];
 
 export function getProfile(docs: Doc[]): Profile | null {
   const doc = docs.find((d) => d.path === PROFILE);
@@ -21,7 +22,7 @@ export function getProfile(docs: Doc[]): Profile | null {
     const heading = stripAnchors(s.heading).trim();
     const text = s.text.trim();
     if (text) sections[heading] = text;
-    if (heading !== BASICS) continue;
+    if (!BASICS.includes(heading)) continue;
     for (const line of s.text.split("\n")) {
       const m = /^\s*[-*]\s*([^：:]+?)\s*[：:]\s*(.+?)\s*$/.exec(line);
       if (m) basics[m[1]] = m[2];
