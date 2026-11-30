@@ -20,6 +20,8 @@ export interface ProjectFilter {
 }
 
 const EPOCH = new Date(0);
+// Chinese and English template headings.
+const SUMMARY = ["一句话概述", "Summary"];
 const list = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x) => x !== null && x !== undefined).map(String) : []);
 const text = (v: unknown): string | undefined => (typeof v === "string" && v.trim() ? v.trim() : typeof v === "number" ? String(v) : undefined);
 const month = (v: unknown): string | undefined => {
@@ -43,7 +45,7 @@ export function listProjects(docs: Doc[], f: ProjectFilter): ProjectSummary[] {
       end: month(fm.end),
       role: text(fm.role),
       tech: list(fm.tech),
-      summary: d.sections.find((s) => s.heading.trim() === "一句话概述")?.text.trim() ?? "",
+      summary: d.sections.find((s) => SUMMARY.includes(s.heading.trim()))?.text.trim() ?? "",
       file: d.path,
     };
     const tags = list(fm.tags);

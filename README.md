@@ -33,6 +33,8 @@ It walks you through everything:
 
 > "Show my career timeline from bragbook."
 
+To check the connection first, run `npx bragbook-mcp status` (it lists which AI tools have bragbook), or `claude mcp list` in Claude Code (it should say *Connected*).
+
 > [!TIP]
 > **Started using another AI tool later?** Run `npx bragbook-mcp install`. It adds bragbook to the new tool without signing in again.
 
@@ -58,8 +60,9 @@ Just talk normally. You don't need to know any tool names.
 ### Tips
 
 - **Say "bragbook"** ("use my bragbook", "check my career record") so the assistant looks things up instead of guessing.
-- **Ask where a claim comes from.** "Which file says that?" makes the assistant check the source.
+- **Ask where a claim comes from.** "Which file says that?" makes the assistant check the source with `get_document`. bragbook-mcp already tells assistants not to invent facts the tools didn't return, but checking is cheap.
 - **New facts go into your library**, not here: in a bragbook session, say "record this: …". The next lookup sees it, because bragbook-mcp always reads the latest version from GitHub.
+- **Mind the access level.** `full` includes private notes, which is fine for drafting with your own assistant. For anything you'll share, ask for "public content only", or use a second `public` entry (`npx bragbook-mcp install --level public`, see [Advanced use](#advanced-use)) so private content is never read in the first place.
 
 ### Is my data safe?
 
@@ -195,7 +198,7 @@ This prints your versions, sign-in state, whether GitHub can be reached, which A
 | Symptom | What to do |
 |---|---|
 | A tool I installed later doesn't have bragbook | `npx bragbook-mcp install` |
-| An AI tool shows the server as failed or not connected | Restart the tool. If it still fails, run `npx bragbook-mcp install` again (this fixes it after a Node.js upgrade), then `doctor`. |
+| An AI tool shows the server as failed or not connected | Restart the tool and check `node --version` is 20 or later. If it still fails, run `npx bragbook-mcp install` again (this fixes it after a Node.js upgrade), then `doctor`. |
 | Tools answer "run `npx bragbook-mcp setup`" | You're not signed in or the sign-in expired: run setup again, then restart the AI tool. |
 | "Could not read the library from GitHub: Not Found" | The app can't see your repository. Install it on the repository again via [the app page](https://github.com/apps/bragbook-mcp), or run setup. |
 | Install says "couldn't read …" | That settings file has comments or another format we don't edit. Paste the snippet it printed. |

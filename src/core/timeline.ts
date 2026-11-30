@@ -15,6 +15,8 @@ export interface TimelineEntry {
 
 const KIND_ORDER = { work: 0, project: 1, education: 2, gap: 3 } as const;
 const MIN_GAP_MONTHS = 2;
+// Chinese and English template headings.
+const EDUCATION = ["教育", "Education"];
 
 const str = (v: unknown): string | undefined =>
   typeof v === "string" && v.trim() !== "" ? v.trim() : typeof v === "number" ? String(v) : undefined;
@@ -54,7 +56,7 @@ function span(entry: Omit<TimelineEntry, "start" | "end">, start: unknown, end: 
 
 function educationSpans(docs: Doc[], now: Date): Span[] {
   const doc = docs.find((d) => d.path === "data/education.md");
-  const section = doc?.sections.find((s) => s.level === 2 && s.heading.trim() === "教育");
+  const section = doc?.sections.find((s) => s.level === 2 && EDUCATION.includes(s.heading.trim()));
   if (!section) return [];
   const spans: Span[] = [];
   for (const line of section.text.split("\n")) {
