@@ -6,6 +6,7 @@ import { createServer } from "../core/server.js";
 import { AuthError, type Source } from "../source/types.js";
 import type { Deps } from "./io.js";
 import { openLibrary } from "./library.js";
+import { logError, logPath } from "../diagnostics/log.js";
 
 const notConfigured: Source = {
   list: async () => { throw new AuthError("No repository configured."); },
@@ -24,6 +25,8 @@ export async function serve(deps: Deps, overrides: { repo?: string; level?: Leve
     process.stderr.write("No repository configured. Run `npx bragbook-mcp setup`.\n");
     library = new Library(notConfigured, level);
   }
-  await createServer(library, { repo: repo ?? "(not configured)" }).connect(new StdioServerTransport());
+  const log = logPath(deps.configPath);
+  const onError = (tool: string, e: unknown) => void logError(log, `tool:${tool}`, e);
+  await createServer(library, { repo: repo ?? "(not configured)", onError }).connect(new StdioServerTransport());
   return 0;
 }

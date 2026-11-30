@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline/promises";
+import type { Client } from "../install/clients.js";
 
 export interface Io {
   print(s: string): void;
@@ -17,6 +18,14 @@ export interface Deps {
   now: () => number;
   exec: (cmd: string, args: string[]) => Promise<string>;
   clientId: string;
+  home: string;
+  platform: NodeJS.Platform;
+  execPath: string;
+  exists: (p: string) => boolean;
+  /** AI tool adapters; defaults to all supported tools. */
+  clients?: Client[];
+  /** Runs AI tools' own CLIs (claude, codex); defaults to a 30 s timeout, shell on Windows. */
+  runTool?: (cmd: string, args: string[]) => Promise<string>;
 }
 
 /** Best-effort: open a URL in the default browser. The URL is always printed too. */

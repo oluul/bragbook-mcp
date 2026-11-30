@@ -2,9 +2,16 @@ import { loadConfig } from "../auth/config.js";
 import { API, githubGet } from "../source/github.js";
 import { AuthError } from "../source/types.js";
 import type { Deps } from "./io.js";
+import { printToolStatus } from "../install/index.js";
 import { tokenGetter } from "./library.js";
 
 export async function status(deps: Deps, overrides: { repo?: string; level?: string }): Promise<number> {
+  const code = await account(deps, overrides);
+  await printToolStatus(deps);
+  return code;
+}
+
+async function account(deps: Deps, overrides: { repo?: string; level?: string }): Promise<number> {
   const { io } = deps;
   const config = await loadConfig(deps.configPath);
   const repo = overrides.repo ?? config?.repo;

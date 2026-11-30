@@ -34,7 +34,8 @@ function githubRoutes(): Record<string, Handler> {
 async function deps(answers: string[], extra: Partial<Deps> = {}) {
   const io = fakeIo(answers);
   const d: Deps = { io, fetch: fakeFetch(githubRoutes()), env: {}, configPath: await tmpConfig(), sleep: async () => {}, now: () => 0,
-    exec: async () => { throw new Error("no gh"); }, clientId: "cid", ...extra };
+    exec: async () => { throw new Error("no gh"); }, clientId: "cid", home: "/nonexistent-home", platform: "linux",
+    execPath: "/nonexistent/node", exists: () => false, clients: [], ...extra };
   return { io, d };
 }
 
@@ -48,8 +49,9 @@ test("setup: install prompt when no repos, bragbook repo first, config saved, sn
   expect(await loadConfig(d.configPath)).toEqual({ version: 1, repo: "o/cv", level: "full",
     auth: { token: "t", expires_at: new Date(28800_000).toISOString(), refresh_token: "r", login: "me" } });
   expect(io.out).toContain("Read 2 documents from o/cv.");
-  expect(io.out).toContain("claude mcp add bragbook -- npx -y bragbook-mcp");
-  expect(io.out).toContain('"args": [\n        "-y",\n        "bragbook-mcp"\n      ]');
+  expect(io.out).toContain("No supported AI tools found on this computer.");
+  expect(io.out).toContain("claude mcp add -s user bragbook -- npx -y bragbook-mcp");
+  expect(io.out).toContain('{"mcpServers":{"bragbook":{"command":"npx","args":["-y","bragbook-mcp"]}}}');
   expect(io.out).toContain(`Config saved to ${d.configPath}.`);
 });
 
@@ -116,4 +118,31 @@ test("logout removes the config file", async () => {
   expect(await loadConfig(d.configPath)).toBeNull();
   expect(io.out).toContain(`Signed out and removed ${d.configPath}.`);
   expect(io.out).toContain("https://github.com/settings/apps/authorizations");
+});
+
+test("setup with a saved valid sign-in skips the browser on Y", async () => {
+  const { io, d } = await deps(["y", "", "1", "1"]);
+  await saveConfig({ version: 1, repo: "o/cv", level: "full", auth: { token: "t0", login: "me" } }, d.configPath);
+  expect(await setup(d)).toBe(0);
+  expect(io.asked[0]).toBe("Signed in as @me. Keep this sign-in? [Y/n] ");
+  expect((d.fetch as any).calls.some((c: string) => c.includes("/login/device/code"))).toBe(false);
+  expect(await loadConfig(d.configPath)).toMatchObject({ repo: "o/cv", auth: { token: "t0" } });
+});
+
+test("setup with a saved sign-in: n signs in again", async () => {
+  const { d } = await deps(["n", "", "1", "1"]);
+  await saveConfig({ version: 1, repo: "o/cv", auth: { token: "t0" } }, d.configPath);
+  expect(await setup(d)).toBe(0);
+  expect((d.fetch as any).calls.some((c: string) => c.includes("/login/device/code"))).toBe(true);
+  expect(await loadConfig(d.configPath)).toMatchObject({ auth: { token: "t" } });
+});
+
+test("setup ends by adding to detected tools", async () => {
+  const { fakeClients } = await import("./helpers/fakeClient.js");
+  const { clients, isInstalled } = fakeClients({ cursor: {} });
+  const { io, d } = await deps(["", "1", "1", "y"], { clients });
+  expect(await setup(d)).toBe(0);
+  expect(io.out).toMatch(/✓ Cursor\s+added — restart Cursor/);
+  expect(isInstalled("cursor")).toBe(true);
+  expect(io.out).not.toContain("To add it by hand");
 });
